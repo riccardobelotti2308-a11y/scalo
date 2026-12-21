@@ -1332,7 +1332,7 @@ save();
 addEventListener('visibilitychange', () => { if (document.hidden) save(); else prev = performance.now(); });
 requestAnimationFrame(t => { prev = t; loop(t); setTimeout(() => { const l = $('#loading'); l.style.opacity = 0; setTimeout(() => l.remove(), 500); }, 300); });
 if (!S.tut) { S.tut = 1; setTimeout(() => toast('Benvenuto a Milano!', 'Tocca un aereo al gate per accelerare l’imbarco'), 1500); }
-if ('serviceWorker' in navigator && /^https?:/.test(location.protocol)) navigator.serviceWorker.register('sw.js').catch(() => {});
+if ('serviceWorker' in navigator && /^https?:/.test(location.protocol)) navigator.serviceWorker.register('sw.js').then(r => { addEventListener('visibilitychange', () => { if (!document.hidden) r.update().catch(() => {}); }); setInterval(() => r.update().catch(() => {}), 10 * 60e3); }).catch(() => {});
 window.__scalo = { get S() { return S; }, get live() { return live; }, cam, bl: buildLiner, scene, PLANES, AIRLINES };
 })();
 </script>
