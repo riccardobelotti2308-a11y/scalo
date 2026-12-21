@@ -191,7 +191,9 @@ const t="170",e={LEFT:0,MIDDLE:1,RIGHT:2,ROTATE:0,DOLLY:1,PAN:2},n={ROTATE:0,PAN
 /* ---------- ATC radio (voices recorded with ElevenLabs) ---------- */
 let actx = null, radioBuf = [], radioUntil = 0;
 function audioInit() { if (actx) return; try { actx = new (window.AudioContext || window.webkitAudioContext)(); RADIO.forEach((d, i) => { const b = Uint8Array.from(atob(d), c => c.charCodeAt(0)).buffer; actx.decodeAudioData(b, buf => { radioBuf[i] = buf; }, () => {}); }); } catch (e) { actx = null; } }
-addEventListener('pointerdown', () => { audioInit(); if (actx && actx.state === 'suspended') actx.resume(); if (window.__snd) sndSet(window.__snd()); }, { passive: true });
+function unlockAudio() { try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch (e) {} audioInit(); if (!actx) return; if (actx.state !== 'running') actx.resume(); try { const b = actx.createBuffer(1, 1, 22050), s = actx.createBufferSource(); s.buffer = b; s.connect(actx.destination); s.start(0); } catch (e) {} if (window.__snd) sndSet(window.__snd()); }
+['pointerdown', 'pointerup', 'touchend', 'click', 'keydown'].forEach(e => addEventListener(e, unlockAudio, { passive: true, capture: true }));
+document.addEventListener('visibilitychange', () => { if (!document.hidden && actx && actx.state !== 'running') actx.resume(); });
 function noiseSrc(t, dur, gain, freq, fade) { const len = Math.max(1, actx.sampleRate * dur | 0), nb = actx.createBuffer(1, len, actx.sampleRate), d = nb.getChannelData(0); for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * (fade ? 1 - i / len : 1); const s = actx.createBufferSource(); s.buffer = nb; const f = actx.createBiquadFilter(); f.type = 'bandpass'; f.frequency.value = freq; f.Q.value = .7; const g = actx.createGain(); g.gain.value = gain; s.connect(f); f.connect(g); g.connect(mix() ? bus.radio : actx.destination); s.start(t); }
 function radioSeq(ids) {
   if (!actx || actx.state !== 'running' || performance.now() < radioUntil || ids.some(i => !radioBuf[i])) return;
@@ -379,7 +381,7 @@ function flightCalc(pl, apId, route) {
   const cost = fuel + crew + fees + maint + meal;
   const shop = al.cargo ? 0 : pax * (aS.b.shop * .18 + aS.b.park * .12 + aS.b.hotel * .2) * ap.mul;
   const load = al.cargo ? 1 : pax / cb.seats;
-  const away = 12 + d / 380, turn = (11 + pd.seats / 40) * al.turn * (1 - aS.b.tower * .15);
+  const away = 12 + d / 380, turn = (22 + pd.seats / 25) * al.turn * (1 - aS.b.tower * .15);
   return { d, pax, load, rev, cost, shop, fuel, crew, fees, maint, meal, rows, cb, pilots, profit: rev - cost + shop, away, turn, cycle: away + turn + 55 * (1 - aS.b.tower * .08) };
 }
 const gates = aS => aS.b.term + 1;
@@ -569,7 +571,7 @@ function buildLiner(pd, al) {
   // fin logo
   const lgS = fh * .5, lg = new THREE.PlaneGeometry(lgS, lgS), ly = fy + fh * .46, lz = fz + fsw * .46 + (fcr + (fct - fcr) * .46) * .45, lx = .065 * (fcr + (fct - fcr) * .46) + .03;
   const l1 = mesh(G, lg, m.logo, lx, ly, lz); l1.rotation.y = Math.PI / 2; l1.castShadow = false; const l2 = mesh(G, lg, m.logo, -lx, ly, lz); l2.rotation.y = -Math.PI / 2; l2.castShadow = false;
-  const bb = new THREE.Box3().setFromObject(G); G.position.y = -bb.min.y;
+  const bb = new THREE.Box3().setFromObject(G); G.position.y = -bb.min.y; g.userData.fy = G.position.y;
   g.rotation.order = 'YXZ';
   return g;
 }
@@ -855,7 +857,7 @@ function makeLive(pl, state, t) {
   live.push(lv); return lv;
 }
 function rebuildLive() {
-  live.forEach(l => { scene.remove(l.o); if (l.lbl) l.lbl.remove(); }); live = []; runway = null;
+  live.forEach(l => { scene.remove(l.o); if (l.lbl) l.lbl.remove(); removeStairs(l); }); live = []; runway = null; clearPeople();
   for (const pl of apS().planes) { const c = flightCalc(pl, S.cur); const r = Math.random(); if (r < .6) makeLive(pl, 'board', c.turn * Math.random()); else makeLive(pl, 'away', c.away * Math.random()); }
 }
 function startPath(lv, path, from) { lv.path = path; lv.seg = 0; lv.from = from.clone(); lv.o.visible = true; }
@@ -871,7 +873,7 @@ function updLive(dt) {
   const aS = apS(), tw = aS.b.tower;
   for (const lv of live) {
     const pl = lv.pl, c = flightCalc(pl, S.cur), gx = GX(pl.gate);
-    if (lv.state === 'board') { lv.t += dt * boost(pl.id); if (lv.t >= c.turn) { lv.state = 'out'; lv.t = 0; lv.arrived = false; startPath(lv, depPath(gx), lv.o.position); } }
+    if (lv.state === 'board') { lv.t += dt * boost(pl.id); if (lv.t >= c.turn) { lv.state = 'out'; lv.t = 0; lv.arrived = false; lv.pp = null; removeStairs(lv); dropBoarders(lv); startPath(lv, depPath(gx), lv.o.position); } }
     else if (lv.state === 'away') { lv.t += dt; if (lv.t >= c.away && !runway) { runway = lv; radioSeq([3]); lv.state = 'in'; lv.o.position.set(-world.rwLen / 2 - 380, 70, RW_Z); lv.yaw = -Math.PI / 2; lv.spd = 70; lv.pitch = -.05; startPath(lv, arrPath(gx), lv.o.position); } }
     else if (lv.path) {
       const n = lv.path[lv.seg];
@@ -899,12 +901,12 @@ function updLive(dt) {
         lv.seg++;
         if (ev === 'gone' || lv.seg >= lv.path.length) {
           if (ev === 'gone') { lv.state = 'away'; lv.t = 0; lv.o.visible = false; lv.path = null; if (runway === lv) runway = null; }
-          else { lv.state = 'board'; lv.t = 0; lv.path = null; lv.yaw = Math.PI; lv.spd = 0; lv.arrived = true; sfx('chime'); }
+          else { lv.state = 'board'; lv.t = 0; lv.path = null; lv.yaw = Math.PI; lv.spd = 0; lv.arrived = true; lv.pp = null; sfx('chime'); }
         }
       } else cur.addScaledVector(d, step / len);
       lv.o.rotation.set(lv.pitch, lv.yaw, 0);
     }
-    if (lv.state === 'board') { lv.o.rotation.set(0, Math.PI, 0); lv.o.position.set(gx, 0, GATE_Z); }
+    if (lv.state === 'board') { lv.o.rotation.set(0, Math.PI, 0); lv.o.position.set(gx, 0, GATE_Z); gateCrowd(lv, c); }
     if (lv.o.userData.props) lv.o.userData.props.forEach(b => b.rotation.z += dt * (lv.state === 'board' ? 2 : 30));
     // label
     const show = lv.state === 'board';
@@ -917,6 +919,83 @@ const boosts = {};
 const boost = id => (boosts[id] > 0 ? 3 : 1);
 const _p = new THREE.Vector3();
 function place(el, v) { _p.copy(v).project(camera); if (_p.z > 1) { el.style.display = 'none'; return; } el.style.display = ''; el.style.transform = `translate(${(_p.x * .5 + .5) * innerWidth}px,${(-_p.y * .5 + .5) * innerHeight}px) translate(-50%,-100%)`; }
+
+/* ---------- people: passengers and crew walking between plane and terminal ---------- */
+const PN = 360, PSC = 1.1;
+const PPL = (() => {
+  const capsule = (r, l, x, y, z, sz = 1) => { const g = new THREE.CapsuleGeometry(r, l, 4, 10); g.scale(1, 1, sz); g.translate(x, y, z); return g; };
+  const legs = mergeG([capsule(.072, .36, -.062, .27, 0), capsule(.072, .36, .062, .27, 0)]);
+  const torso = mergeG([capsule(.13, .22, 0, .69, 0, .7), capsule(.045, .3, -.175, .66, 0), capsule(.045, .3, .175, .66, 0)]);
+  const head = new THREE.SphereGeometry(.1, 14, 10).translate(0, 1.04, 0);
+  const hair = new THREE.SphereGeometry(.107, 14, 8, 0, Math.PI * 2, 0, Math.PI * .52).translate(0, 1.045, -.012);
+  const cap = mergeG([new THREE.CylinderGeometry(.118, .11, .07, 16).translate(0, 1.115, 0), new THREE.BoxGeometry(.16, .016, .09).translate(0, 1.085, .11)]);
+  const bag = mergeG([rgeo(.2, .3, .12, .03).translate(.22, .19, -.16), new THREE.BoxGeometry(.02, .22, .02).translate(.22, .45, -.11)]);
+  const mk = (geo, rough, shadow) => { const m = new THREE.InstancedMesh(geo, new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: rough }), PN); m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); m.castShadow = !!shadow; m.frustumCulled = false; m.count = PN; scene.add(m); return m; };
+  const P = { legs: mk(legs, .8, 1), torso: mk(torso, .7, 1), head: mk(head, .6), hair: mk(hair, .9), cap: mk(cap, .5), bag: mk(bag, .4) };
+  const z = new THREE.Matrix4().makeScale(0, 0, 0), c = new THREE.Color('#ffffff');
+  for (const k in P) for (let i = 0; i < PN; i++) { P[k].setMatrixAt(i, z); P[k].setColorAt(i, c); }
+  return P;
+})();
+const people = [], freeP = [...Array(PN).keys()].reverse();
+const SKIN = ['#f1c7a5', '#e0ac84', '#c68863', '#8d5a3c', '#5c3a24', '#f6d4b8'], JEANS = ['#3b5a85', '#2b2f36', '#8a7a5c', '#5c6470', '#1f2a44', '#6b4f3a'], BAGC = ['#1c1c1e', '#ff9f0a', '#0a84ff', '#8e8e93', '#ff375f', '#30d158'];
+const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _s = new THREE.Vector3(), _up = new THREE.Vector3(0, 1, 0), _c = new THREE.Color(), _zero = new THREE.Matrix4().makeScale(0, 0, 0);
+function spawnPerson(path, kind, al, lv, dir) {
+  if (!freeP.length) return; const i = freeP.pop(), rr = Math.random;
+  const pax = kind === 'pax', pilot = kind === 'pilot';
+  const set = (k, col) => PPL[k].setColorAt(i, _c.set(col));
+  set('torso', pilot ? '#f4f6f8' : pax ? SHIRT[rr() * SHIRT.length | 0] : al.tail);
+  set('legs', pilot ? '#1c2333' : pax ? JEANS[rr() * JEANS.length | 0] : hexOff(al.tail, -.08));
+  set('head', SKIN[rr() * SKIN.length | 0]); set('hair', HAIR[rr() * HAIR.length | 0]); set('cap', '#1c2333'); set('bag', BAGC[rr() * BAGC.length | 0]);
+  for (const k in PPL) PPL[k].instanceColor.needsUpdate = true;
+  people.push({ i, path, seg: 1, pos: path[0].clone(), kind, lv, dir, bag: pax ? rr() < .65 : !pilot || rr() < .5, cap: pilot, spd: (pax ? 2.6 : 3) * (.85 + rr() * .3), ph: rr() * 6, yaw: 0 });
+}
+function freePerson(k) { const p = people[k]; for (const key in PPL) PPL[key].setMatrixAt(p.i, _zero); freeP.push(p.i); people.splice(k, 1); }
+function clearPeople() { while (people.length) freePerson(people.length - 1); }
+function dropBoarders(lv) { for (let k = people.length - 1; k >= 0; k--) if (people[k].lv === lv && people[k].dir === 'in') freePerson(k); }
+function updPeople(dt) {
+  for (let k = people.length - 1; k >= 0; k--) {
+    const p = people[k], tgt = p.path[p.seg]; if (!tgt) { freePerson(k); continue; }
+    const dx = tgt.x - p.pos.x, dy = tgt.y - p.pos.y, dz = tgt.z - p.pos.z, len = Math.hypot(dx, dy, dz), stair = Math.abs(dy) > .05, step = p.spd * (stair ? .45 : 1) * dt;
+    if (Math.hypot(dx, dz) > .01) p.yaw = Math.atan2(dx, dz);
+    if (step >= len) { p.pos.copy(tgt); p.seg++; if (p.seg >= p.path.length) { freePerson(k); continue; } } else p.pos.set(p.pos.x + dx / len * step, p.pos.y + dy / len * step, p.pos.z + dz / len * step);
+    p.ph += dt * p.spd * 4.2;
+    _q.setFromAxisAngle(_up, p.yaw); _s.set(PSC, PSC, PSC);
+    const bob = Math.abs(Math.sin(p.ph)) * .045; _m.compose(_s.copy(p.pos).setY(p.pos.y + bob), _q, new THREE.Vector3(PSC, PSC, PSC));
+    PPL.legs.setMatrixAt(p.i, _m); PPL.torso.setMatrixAt(p.i, _m); PPL.head.setMatrixAt(p.i, _m); PPL.hair.setMatrixAt(p.i, _m);
+    PPL.cap.setMatrixAt(p.i, p.cap ? _m : _zero); PPL.bag.setMatrixAt(p.i, p.bag ? _m : _zero);
+  }
+  for (const k in PPL) PPL[k].instanceMatrix.needsUpdate = true;
+}
+// stair truck at the rear left door
+const stairMat = { body: M('#f2f3f5', { roughness: .4 }), step: M('#9aa1ab', { roughness: .6, metalness: .4 }), rail: M('#ffcc00', { roughness: .4 }), tire: M('#1b1d21', { roughness: .9 }) };
+function doorOf(lv) { const pd = plD(lv.pl.t), gx = GX(lv.pl.gate), fy = lv.o.userData.fy || pd.r * 2; const h = Math.max(.6, fy - pd.r * .3); return { x: gx + pd.r * .98, y: h, z: GATE_Z - pd.L * .33, run: h * 1.45 + .4, gx, pd }; }
+function addStairs(lv) {
+  if (lv.stairs) return; const d = doorOf(lv), g = new THREE.Group(), n = Math.max(4, Math.round(d.y / .24)), run = d.run - .4;
+  const box = (w, h, dd, mat, x, y, z, rz) => { const m = new THREE.Mesh(rgeo(w, h, dd, Math.min(w, h, dd) * .3), mat); m.position.set(x, y, z); if (rz) m.rotation.z = rz; m.castShadow = true; g.add(m); return m; };
+  box(.5, .08, 1.1, stairMat.step, .25, d.y - .02, 0);
+  for (let i = 0; i < n; i++) box(run / n + .05, .07, 1, stairMat.step, .5 + run * (i + .5) / n, d.y * (1 - (i + 1) / n) + .02, 0);
+  const ang = Math.atan2(d.y, run), L = Math.hypot(run, d.y);
+  for (const sz of [-.55, .55]) { box(L, .07, .07, stairMat.rail, .5 + run / 2, d.y / 2 + .55, sz, -ang); box(.06, .6, .06, stairMat.rail, .5, d.y + .28, sz); }
+  box(run * .75, .45, 1.3, stairMat.body, .5 + run * .55, .42, 0); box(.9, .7, 1.25, stairMat.body, .5 + run + .2, .55, 0);
+  for (const [wx, wz] of [[.5 + run * .3, .6], [.5 + run * .3, -.6], [.5 + run * .95, .6], [.5 + run * .95, -.6]]) { const w = new THREE.Mesh(new THREE.CylinderGeometry(.2, .2, .14, 14).rotateX(Math.PI / 2), stairMat.tire); w.position.set(wx, .2, wz); g.add(w); }
+  g.position.set(d.x, 0, d.z); scene.add(g); lv.stairs = g;
+}
+function removeStairs(lv) { if (!lv.stairs) return; scene.remove(lv.stairs); lv.stairs.traverse(o => o.geometry && !o.geometry.userData.keep && o.geometry.dispose()); lv.stairs = null; }
+function walkPath(lv, out, lane) {
+  const d = doorOf(lv), j = () => (Math.random() - .5) * .5, tx = d.gx + 11 + lane;
+  const pts = [V(d.x - .5, d.y, d.z), V(d.x + .2, d.y, d.z), V(d.x + d.run, 0, d.z + j()), V(tx + j(), 0, 12 + j() * 2), V(tx + j(), 0, 17.2)];
+  return out ? pts : pts.reverse();
+}
+function gateCrowd(lv, c) {
+  if (!lv.stairs) addStairs(lv);
+  const al = alD(lv.pl.al), p = lv.t / c.turn, P = lv.pp || (lv.pp = { d: 0, co: 0, ci: 0, b: 0 });
+  const nV = al.cargo ? 0 : clamp(Math.round(c.pax / 8), 5, 24), crew = ['pilot', 'pilot', ...Array(al.cargo ? 0 : Math.min(c.cb.fa, 4)).fill('fa')];
+  const bEnd = Math.max(.5, 1 - 11 / c.turn);
+  if (lv.arrived) { const tD = Math.floor(nV * clamp(p / .2, 0, 1)); while (P.d < tD) { spawnPerson(walkPath(lv, true, 0), 'pax', al, lv, 'out'); P.d++; }
+    const tC = Math.floor(crew.length * clamp((p - .2) / .08, 0, 1)); while (P.co < tC) { spawnPerson(walkPath(lv, true, 0), crew[P.co], al, lv, 'out'); P.co++; } }
+  const tI = Math.floor(crew.length * clamp((p - .3) / .06, 0, 1)); if (p < bEnd) while (P.ci < tI) { spawnPerson(walkPath(lv, false, -1.2), crew[P.ci], al, lv, 'in'); P.ci++; }
+  const tB = Math.floor(nV * clamp((p - .38) / (bEnd - .38), 0, 1)); if (p < bEnd + .02) while (P.b < tB) { spawnPerson(walkPath(lv, false, -1.2), 'pax', al, lv, 'in'); P.b++; }
+}
 
 /* ---------- background airports ---------- */
 const bgT = {};
@@ -1234,7 +1313,7 @@ function loop(now) {
   requestAnimationFrame(loop);
   const dt = Math.min(.05, Math.max(.001, (now - prev) / 1000)); prev = now; T += dt;
   for (const k in boosts) boosts[k] -= dt;
-  updLive(dt); updBackground(dt); updCam(dt);
+  updLive(dt); updPeople(dt); updBackground(dt); updCam(dt);
   updWorld(dt, T);
   for (let i = floats.length - 1; i >= 0; i--) { const f = floats[i]; f.t -= dt; place(f.d, f.p); if (f.t <= 0) { f.d.remove(); floats.splice(i, 1); } }
   hud(dt);
