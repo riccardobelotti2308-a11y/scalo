@@ -410,6 +410,7 @@ function rgeo(w, h, d, r, s = 3) {
   for (let i = 0; i < P.length; i += 3) { v.set(P[i] - Math.sign(P[i]) * hs, P[i + 1] - Math.sign(P[i + 1]) * hs, P[i + 2] - Math.sign(P[i + 2]) * hs).normalize(); for (let a = 0; a < 3; a++) { const c = v.getComponent(a); P[i + a] = b[a] * Math.sign(P[i + a]) + c * r; N[i + a] = c; } }
   g.userData.keep = 1; return rbC[k] = g;
 }
+const GHOST = c => new THREE.MeshBasicMaterial({ color: c, transparent: true, opacity: .3, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 });
 function box(w, h, d, mat, x, y, z, parent) { const m = new THREE.Mesh(mat.visible === false ? new THREE.BoxGeometry(w, h, d) : rgeo(w, h, d, Math.min(1.4, Math.min(w, h, d) * .28)), mat); m.position.set(x, y, z); m.castShadow = m.receiveShadow = true; (parent || scene).add(m); return m; }
 
 /* ---------- textures for airline brands ---------- */
@@ -578,7 +579,7 @@ function buildLiner(pd, al) {
 
 /* ---------- airport layout ---------- */
 const RW_Z = -78, TW_Z = -50, LANE_Z = -26, GATE_Z = -2, GX = i => -75 + i * 30;
-let world = null;
+let world = null; const RW2_Z = -122; const lg0 = new THREE.SphereGeometry(.45, 14, 10); lg0.userData.keep = 1;
 function treeMesh(n, col, pts) {
   const round = new THREE.SphereGeometry(3.4, 20, 14); round.scale(1, 1.12, 1); round.translate(0, 7.2, 0); round.userData.keep = 1;
   const pine = new THREE.LatheGeometry([[0, 3.2], [2.6, 3.6], [3.3, 5.2], [2.9, 7.6], [2, 10], [1, 11.8], [0, 12.6]].map(p => new THREE.Vector2(p[0], p[1])), 20); pine.userData.keep = 1;
@@ -692,8 +693,14 @@ function buildWorld() {
     const sk = flat(70, 9, new THREE.MeshBasicMaterial({ map: skidTex(), transparent: true, depthWrite: false }), sx * (rwLen / 2 - 70), RW_Z, .08); sk.receiveShadow = false;
     for (let k = 1; k <= 6; k++) for (let j = -2; j <= 2; j++) { const l = new THREE.Mesh(new THREE.SphereGeometry(.4, 10, 8), MAT.lamp); l.position.set(sx * (rwLen / 2 + 8 + k * 9), .6, RW_Z + j * 2.2); g.add(l); }
     for (let j = 0; j < 4; j++) { const p = new THREE.Mesh(rgeo(1.2, .8, 1, .2), j < 2 ? new THREE.MeshBasicMaterial({ color: 0xff4040 }) : MAT.lamp); p.position.set(sx * (rwLen / 2 - 60), .5, RW_Z - 21 - j * 2.4); g.add(p); } }
-  const lg = new THREE.SphereGeometry(.45, 14, 10);
+  const lg = lg0;
   for (let x = -rwLen / 2; x <= rwLen / 2; x += 20) for (const sz of [-12, 12]) { const l = new THREE.Mesh(lg, MAT.lamp); l.position.set(x, .4, RW_Z + sz); g.add(l); }
+  if (aS.b.rw >= 2) { const z2 = RW2_Z, gm = aS.b.rw >= 3;
+    if (gm) { flat(rwLen + 40, 36, concM, 0, z2, .02, 32); flat(rwLen, 22, asphM, 0, z2, .05, 20); for (let x = -rwLen / 2 + 44; x < rwLen / 2 - 36; x += 22) pl(10, .7, MAT.white, x, z2); for (const sx of [-1, 1]) { pl(rwLen, .5, MAT.white, 0, z2 + sx * 10.2); for (let i = 0; i < 6; i++) pl(14, 1.1, MAT.white, sx * (rwLen / 2 - 9), z2 - 8 + i * 3.2); }
+      for (let x = -rwLen / 2; x <= rwLen / 2; x += 20) for (const sz of [-12, 12]) { const l = new THREE.Mesh(lg0, MAT.lamp); l.position.set(x, .4, z2 + sz); g.add(l); }
+      for (const x of [-rwLen / 2 + 12, rwLen / 2 - 12]) { flat(14, RW_Z - z2 - 18, asphM, x, (RW_Z + z2) / 2, .046, 20); pl(.4, RW_Z - z2 - 20, MAT.yellow, x, (RW_Z + z2) / 2); }
+      const r2 = box(rwLen, 4, 30, new THREE.MeshBasicMaterial({ visible: false }), 0, 1, z2, g); r2.userData.tap = { t: 'b', id: 'rw' }; }
+    else { const gp = box(rwLen, .3, 26, GHOST(0x5e5ce6), 0, .3, z2, g); gp.userData.tap = { t: 'b', id: 'rw' }; } }
   // taxiway, connectors, apron
   flat(rwLen, 14, asphM, 0, TW_Z, .04, 20); pl(rwLen, .4, MAT.yellow, 0, TW_Z);
   const gl = new THREE.MeshBasicMaterial({ color: 0x39d353 }); for (let x = -rwLen / 2; x <= rwLen / 2; x += 14) { const l = new THREE.Mesh(lg, gl); l.scale.setScalar(.6); l.position.set(x, .3, TW_Z); g.add(l); }
@@ -723,7 +730,7 @@ function buildWorld() {
       const bt = bagTrain(i % 2 ? 2 : 3); bt.position.set(x - 12, 0, 1.5); bt.rotation.y = Math.PI; g.add(bt);
       const tk = i % 2 ? cateringTruck() : fuelTruck(); tk.position.set(x - 15, 0, -15); tk.rotation.y = Math.PI / 2; g.add(tk);
     } else if (i === ng && aS.b.term < 5) {
-      const gh = box(30, .3, 16, new THREE.MeshBasicMaterial({ color: 0x0a84ff, transparent: true, opacity: .25 }), x, .3, 24, g); gh.userData.tap = { t: 'b', id: 'term' }; world.plusAt = new THREE.Vector3(x, 4, 24);
+      const gh = box(30, .3, 16, GHOST(0x0a84ff), x, .3, 24, g); gh.userData.tap = { t: 'b', id: 'term' }; world.plusAt = new THREE.Vector3(x, 4, 24);
     }
   }
   const tc = GX(0) - 15 + (ng * 30) / 2;
@@ -750,16 +757,17 @@ function buildWorld() {
   const sockT = texCanvas('sock', 128, 16, (x, w, h) => { for (let i = 0; i < 5; i++) { x.fillStyle = i % 2 ? '#ffffff' : '#ff6a00'; x.fillRect(i * w / 5, 0, w / 5, h); } });
   const sock = new THREE.Mesh(new THREE.CylinderGeometry(.75, .35, 4, 18, 1, true).rotateZ(-Math.PI / 2).translate(2, 0, 0), M('#ffffff', { map: sockT, side: THREE.DoubleSide, roughness: .7 })); sock.position.y = 6.6; ws.add(sock); world.anim.push((dt, T) => { sock.rotation.y = .6 + Math.sin(T * .7) * .25; sock.rotation.z = -.12 + Math.sin(T * 1.9) * .05; });
   // hangars
-  for (let i = 0; i < Math.max(1, aS.b.hangar + 1); i++) {
-    const hx = 128 + (i % 2) * 34, hz = 28 + Math.floor(i / 2) * 30, built = i <= aS.b.hangar && aS.b.hangar > 0;
-    const hg = new THREE.Mesh(new THREE.CylinderGeometry(13, 13, 24, 48, 1, false, 0, Math.PI), built ? M('#b8c2ce', { metalness: .6, roughness: .3 }) : new THREE.MeshBasicMaterial({ color: 0x0a84ff, transparent: true, opacity: .22 }));
+  for (let i = 0; i < Math.min(5, aS.b.hangar + 1); i++) {
+    const hx = 128 + (i % 2) * 34, hz = 28 + Math.floor(i / 2) * 30, built = i < aS.b.hangar;
+    if (!built) { const gp = box(26, .3, 24, GHOST(0x8e8e93), hx, .3, hz, g); gp.userData.tap = { t: 'b', id: 'hangar' }; continue; }
+    const hg = new THREE.Mesh(new THREE.CylinderGeometry(13, 13, 24, 48, 1, false, 0, Math.PI), M('#b8c2ce', { metalness: .6, roughness: .3 }));
     hg.rotation.z = Math.PI / 2; hg.rotation.y = Math.PI / 2; hg.position.set(hx, 0, hz); hg.castShadow = true; g.add(hg); hg.userData.tap = { t: 'b', id: 'hangar' };
     if (built) { box(22, 11, .5, M('#e9edf2'), hx, 5.5, hz - 12, g); for (let k = -2; k <= 2; k++) box(.25, 10.5, .6, MAT.steel, hx + k * 4.2, 5.3, hz - 12.1, g); blob(hx, hz, 34, 30); }
   }
   // shops
   const sh = new THREE.Group(); sh.position.set(-100, 0, 64); g.add(sh);
   if (aS.b.shop > 0) { box(26, 8, 14, M('#ffffff'), 0, 4, 0, sh); const aw = box(26, .6, 4, M('#ff2d55'), 0, 6.5, -8, sh); aw.rotation.x = .3; box(24, 5, .3, MAT.glass, 0, 3, -7.1, sh); blob(-100, 64, 34, 22); for (let i = 0; i < aS.b.shop; i++) { const bl = new THREE.Mesh(new THREE.SphereGeometry(1.1, 20, 14), M(['#ffcc00', '#34c759', '#5ac8fa', '#ff9500', '#af52de'][i], { emissive: '#222' })); bl.position.set(-9 + i * 4.5, 10, 0); sh.add(bl); } }
-  else box(26, .3, 14, new THREE.MeshBasicMaterial({ color: 0xff2d55, transparent: true, opacity: .25 }), 0, .3, 0, sh);
+  else box(26, .3, 14, GHOST(0xff2d55), 0, .3, 0, sh);
   const sH = box(26, 10, 14, new THREE.MeshBasicMaterial({ visible: false }), -100, 5, 64, g); sH.userData.tap = { t: 'b', id: 'shop' };
   const rH = box(rwLen, 4, 30, new THREE.MeshBasicMaterial({ visible: false }), 0, 1, RW_Z, g); rH.userData.tap = { t: 'b', id: 'rw' };
   // fire station + fuel farm + hotel
@@ -786,7 +794,7 @@ function buildWorld() {
   world.vehicles = [bagTrain(3), fuelTruck('#e8ecf1', '#0a84ff'), apronBus()].map((v, i) => { g.add(v); return { v, t: i / 3, lane: i % 2 }; });
   // fields, lake, villages, trees
   const nature = !desert && !city;
-  const busy = (x, z, pad = 0) => (Math.abs(x) < 265 + pad && z > -118 - pad && z < 94 + pad) || (z > 96 - pad && z < 112 + pad) || (Math.abs(x - 205) < 9 + pad && z > 40 && z < 104);
+  const busy = (x, z, pad = 0) => (Math.abs(x) < 265 + pad && z > (aS.b.rw >= 2 ? -146 : -118) - pad && z < 94 + pad) || (z > 96 - pad && z < 112 + pad) || (Math.abs(x - 205) < 9 + pad && z > 40 && z < 104);
   const lake = { x: -340, z: 215, r: 70 }, vill = [{ x: 360, z: 200 }, { x: -430, z: -230 }, { x: 420, z: -200 }];
   const inLake = (x, z, p = 0) => Math.hypot(x - lake.x, z - lake.z) < lake.r + p;
   const fieldCols = desert ? ['#e6cf9f', '#dcc08a', '#efdcb4', '#d3b47c'] : city ? ['#9cc36f', '#86b35e', '#b0cf86', '#c9c3b5'] : ap.id === 'tyo' ? ['#8cc46a', '#b6d77a', '#6faa58', '#e8d27a', '#c7b0e8'] : ['#e8c766', '#8cc46a', '#6fa957', '#b98d63', '#f4dc4b', '#a9cf7c'];
@@ -832,8 +840,14 @@ function buildWorld() {
   world.rwLen = rwLen;
 }
 const SV = [{ z: 14.2, dir: 1 }, { z: 13.3, dir: -1 }];
+const NIGHT = { lampOn: 0 }, cDay = new THREE.Color(), cN = new THREE.Color('#0b1430');
+function dayNight() { const h = (S.clock || 360) / 60, dl = clamp(Math.cos((h - 13) / 24 * Math.PI * 2) * 1.6 + .55, 0, 1), ap = AP();
+  sun.intensity = .25 + 3 * dl; hemi.intensity = .35 + 1.15 * dl; renderer.toneMappingExposure = .85 + .3 * dl;
+  const sky = cDay.set(ap.sky[1]).lerp(cN, 1 - dl); scene.fog.color.copy(sky);
+  const k = Math.round((1 - dl) * 20); if (k !== NIGHT.k) { NIGHT.k = k; const a = new THREE.Color(ap.sky[0]).lerp(new THREE.Color('#050a1c'), 1 - dl), b = new THREE.Color(ap.sky[1]).lerp(cN, 1 - dl); document.body.style.background = `linear-gradient(#${a.getHexString()},#${b.getHexString()} 60%)`; }
+  const n = 1 - dl; MAT.lamp.emissive && MAT.lamp.emissive.set('#fff3c4'); MAT.lamp.emissiveIntensity = .3 + n * 3.5; MAT.glass.emissive.set('#ffcf7a'); MAT.glass.emissiveIntensity = n * .55; }
 function updWorld(dt, T) {
-  if (!world) return;
+  if (!world) return; dayNight();
   world.beacon.visible = Math.floor(T * 1.5) % 2 === 0;
   world.vehicles.forEach((v, i) => { v.t = (v.t + dt * .012) % 1; const L = SV[v.lane], x = -140 + 280 * (L.dir > 0 ? v.t : 1 - v.t); v.v.position.set(x, 0, L.z); v.v.rotation.y = L.dir > 0 ? Math.PI / 2 : -Math.PI / 2; });
   const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), one = new THREE.Vector3(1, 1, 1), up = new THREE.Vector3(0, 1, 0), p = new THREE.Vector3(), dirty = new Set();
@@ -846,8 +860,8 @@ function updWorld(dt, T) {
 let live = [];
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
 function depPath(gx) { const L = world.rwLen / 2; return [{ p: V(gx, 0, -16), v: 3, rev: 1 }, { p: V(gx - 8, 0, LANE_Z), v: 6 }, { p: V(-120, 0, LANE_Z), v: 11 }, { p: V(-120, 0, TW_Z), v: 9 }, { p: V(-L + 12, 0, TW_Z), v: 10, ev: 'hold' }, { p: V(-L + 12, 0, RW_Z), v: 6 }, { p: V(-L + 26, 0, RW_Z), v: 5 }, { p: V(20, 0, RW_Z), v: 62, ev: 'lift' }, { p: V(150, 22, RW_Z), v: 70, ev: 'rel' }, { p: V(460, 110, RW_Z - 40), v: 80, ev: 'gone' }]; }
-function arrPath(gx) { const L = world.rwLen / 2; return [{ p: V(-L + 30, 0, RW_Z), v: 55, ev: 'touch' }, { p: V(L - 40, 0, RW_Z), v: 12 }, { p: V(L - 12, 0, RW_Z), v: 8 }, { p: V(L - 12, 0, TW_Z), v: 9, ev: 'rel' }, { p: V(120, 0, TW_Z), v: 11 }, { p: V(120, 0, LANE_Z), v: 9 }, { p: V(gx + 10, 0, LANE_Z), v: 11 }, { p: V(gx, 0, -12), v: 5 }, { p: V(gx, 0, GATE_Z), v: 2, ev: 'park' }]; }
-let runway = null;
+function arrPath(gx, rz = RW_Z) { const L = world.rwLen / 2; return [{ p: V(-L + 30, 0, rz), v: 55, ev: 'touch' }, { p: V(L - 40, 0, rz), v: 12 }, { p: V(L - 12, 0, rz), v: 8 }, { p: V(L - 12, 0, TW_Z), v: 9, ev: 'rel' }, { p: V(120, 0, TW_Z), v: 11 }, { p: V(120, 0, LANE_Z), v: 9 }, { p: V(gx + 10, 0, LANE_Z), v: 11 }, { p: V(gx, 0, -12), v: 5 }, { p: V(gx, 0, GATE_Z), v: 2, ev: 'park' }]; }
+let runway = null, runway2 = null;
 function makeLive(pl, state, t) {
   const o = buildLiner(plD(pl.t), alD(pl.al)); o.traverse(m => { m.userData.tap = { t: 'p', id: pl.id }; });
   scene.add(o);
@@ -857,7 +871,7 @@ function makeLive(pl, state, t) {
   live.push(lv); return lv;
 }
 function rebuildLive() {
-  live.forEach(l => { scene.remove(l.o); if (l.lbl) l.lbl.remove(); removeStairs(l); }); live = []; runway = null; clearPeople();
+  live.forEach(l => { scene.remove(l.o); if (l.lbl) l.lbl.remove(); removeStairs(l); }); live = []; runway = null; runway2 = null; clearPeople();
   for (const pl of apS().planes) { const c = flightCalc(pl, S.cur); const r = Math.random(); if (r < .6) makeLive(pl, 'board', c.turn * Math.random()); else makeLive(pl, 'away', c.away * Math.random()); }
 }
 function startPath(lv, path, from) { lv.path = path; lv.seg = 0; lv.from = from.clone(); lv.o.visible = true; }
@@ -874,7 +888,7 @@ function updLive(dt) {
   for (const lv of live) {
     const pl = lv.pl, c = flightCalc(pl, S.cur), gx = GX(pl.gate);
     if (lv.state === 'board') { lv.t += dt * boost(pl.id); if (lv.t >= c.turn) { lv.state = 'out'; lv.t = 0; lv.arrived = false; lv.pp = null; removeStairs(lv); dropBoarders(lv); startPath(lv, depPath(gx), lv.o.position); } }
-    else if (lv.state === 'away') { lv.t += dt; if (lv.t >= c.away && !runway) { runway = lv; radioSeq([3]); lv.state = 'in'; lv.o.position.set(-world.rwLen / 2 - 380, 70, RW_Z); lv.yaw = -Math.PI / 2; lv.spd = 70; lv.pitch = -.05; startPath(lv, arrPath(gx), lv.o.position); } }
+    else if (lv.state === 'away') { lv.t += dt; const two = aS.b.rw >= 3; if (lv.t >= c.away && (two ? !runway2 : !runway)) { if (two) { runway2 = lv; lv.r2 = 1; } else runway = lv; radioSeq([3]); lv.state = 'in'; const rz = two ? RW2_Z : RW_Z; lv.o.position.set(-world.rwLen / 2 - 380, 70, rz); lv.yaw = -Math.PI / 2; lv.spd = 70; lv.pitch = -.05; startPath(lv, arrPath(gx, rz), lv.o.position); } }
     else if (lv.path) {
       const n = lv.path[lv.seg];
       if (n.ev === 'hold' && lv.seg > 0 && lv.path[lv.seg - 1].held !== 1) {}
@@ -896,7 +910,7 @@ function updLive(dt) {
         if (ev === 'hold') { if (runway && runway !== lv) { lv.waiting = true; } else { runway = lv; radioSeq([0, 1, 2]); } }
         if (ev === 'lift') { credit(pl, S.cur, lv); lv.pitch = .18; sfx('coin'); }
         if (lv.state === 'out' && lv.seg === 6) sfx('roar', clamp(160 / cam.dist, .3, 1));
-        if (ev === 'rel' && runway === lv) runway = null;
+        if (ev === 'rel') { if (runway === lv) runway = null; if (runway2 === lv) { runway2 = null; lv.r2 = 0; } }
         if (ev === 'touch') { lv.pitch = 0; sfx('land', clamp(160 / cam.dist, .3, 1)); }
         lv.seg++;
         if (ev === 'gone' || lv.seg >= lv.path.length) {
@@ -1212,7 +1226,7 @@ const VIEWS = {
   },
   build(focus) {
     const aS = apS(), ap = AP();
-    return `<div class="lab" style="margin-top:4px">${esc(ap.city)} · guadagni ×${String(ap.mul).replace('.', ',')}</div>` + BUILD.map(b => { const l = aS.b[b.id], max = l >= b.max, c = bcost(b, l, ap), eff = { term: `${gates(aS)} gate`, rw: `Livello ${l + 1}: ${['aerei piccoli', 'medio raggio', 'tutti gli aerei', 'due piste, il doppio dei decolli'][l]}`, tower: `Imbarco −${l * 15}%`, hangar: `${l} hangar · costi −${l * 9}%`, shop: l ? `${eur(.18 * l * ap.mul)} a passeggero` : 'Non ancora aperti', park: l ? `${eur(.12 * l * ap.mul)} a passeggero` : 'Non ancora aperto', hotel: l ? `${eur(.2 * l * ap.mul)} a passeggero` : 'Non ancora aperto' }[b.id];
+    return `<div class="lab" style="margin-top:4px">${esc(ap.city)} · guadagni ×${String(ap.mul).replace('.', ',')}</div>` + BUILD.map(b => { const l = aS.b[b.id], max = l >= b.max, c = bcost(b, l, ap), eff = { term: `${gates(aS)} gate`, rw: `Livello ${l + 1}: ${['aerei piccoli', 'medio raggio', 'tutti gli aerei', 'pista 1 per partire, pista 2 per atterrare'][l]}`, tower: `Imbarco −${l * 15}%`, hangar: `${l} hangar · costi −${l * 9}%`, shop: l ? `${eur(.18 * l * ap.mul)} a passeggero` : 'Non ancora aperti', park: l ? `${eur(.12 * l * ap.mul)} a passeggero` : 'Non ancora aperto', hotel: l ? `${eur(.2 * l * ap.mul)} a passeggero` : 'Non ancora aperto' }[b.id];
       return `<div class="card" ${focus === b.id ? 'style="box-shadow:0 0 0 3px #0a84ff"' : ''}><div class="row"><div class="ic" style="background:${b.col}" data-i="${b.icon}"></div><div class="tx"><b>${b.name}</b><small>${b.desc}</small></div></div><div class="row" style="margin-top:10px"><div class="tx"><small style="color:#1d1d1f;font-weight:650">${eff}</small><div class="pips">${Array.from({ length: b.max }, (_, i) => `<i class="${i < l ? 'on' : ''}"></i>`).join('')}</div></div>${max ? '<span class="chip g">Massimo</span>' : `<button class="btn" data-act="up" data-id="${b.id}" ${S.money >= c ? '' : 'disabled'}>${eur(c)}</button>`}</div></div>`; }).join('');
   },
   air2() {
@@ -1325,11 +1339,14 @@ function loop(now) {
 
 /* ---------- boot ---------- */
 icons(); resize(); buildWorld(); rebuildLive(); hudAp();
-const away = Math.min((Date.now() - (S.last || Date.now())) / 1000, 4 * 3600);
-if (away > 90 && S.rate > 0) { const gain = S.rate / 60 * away * .6; S.money += gain; S.earned += gain;
-  $('#mcard').innerHTML = `<div class="hero" data-i="plane"></div><h3>Bentornato!</h3><p>Mentre eri via (${away >= 3600 ? (away / 3600).toFixed(1).replace('.', ',') + ' ore' : Math.round(away / 60) + ' minuti'}) la tua flotta ha guadagnato</p><div class="big">+${eur(gain)}</div><button class="btn w gr" data-act="collect">Riscuoti</button>`; icons($('#mcard')); $('#modal').classList.add('on'); }
+const estRate = () => Object.entries(S.aps).reduce((t, [id, aS]) => t + aS.planes.reduce((u, pl) => { const c = flightCalc(pl, id); return u + c.profit / c.cycle * 60; }, 0), 0);
+function awayGain(sec) { if (sec < 60) return; const s2 = Math.min(sec, 12 * 3600), gain = estRate() / 60 * s2 * .8; if (gain <= 0) return; S.money += gain; S.earned += gain; S.clock = ((S.clock || 360) + s2 / 60 * 60) % 1440;
+  const fl = Math.round(s2 / 100 * Object.values(S.aps).reduce((a, x) => a + x.planes.length, 0)); S.flights += fl;
+  $('#mcard').innerHTML = `<div class="hero" data-i="plane"></div><h3>Bentornato!</h3><p>Mentre eri via (${s2 >= 3600 ? (s2 / 3600).toFixed(1).replace('.', ',') + ' ore' : Math.round(s2 / 60) + ' minuti'}) i tuoi aerei hanno fatto circa ${fmt(fl)} voli e guadagnato</p><div class="big">+${eur(gain)}</div><button class="btn w gr" data-act="collect">Riscuoti</button>`; icons($('#mcard')); $('#modal').classList.add('on'); save(); }
+awayGain((Date.now() - (S.last || Date.now())) / 1000);
 save();
-addEventListener('visibilitychange', () => { if (document.hidden) save(); else prev = performance.now(); });
+addEventListener('visibilitychange', () => { if (document.hidden) save(); else { prev = performance.now(); awayGain((Date.now() - (S.last || Date.now())) / 1000); } });
+addEventListener('pagehide', save);
 requestAnimationFrame(t => { prev = t; loop(t); setTimeout(() => { const l = $('#loading'); l.style.opacity = 0; setTimeout(() => l.remove(), 500); }, 300); });
 if (!S.tut) { S.tut = 1; setTimeout(() => toast('Benvenuto a Milano!', 'Tocca un aereo al gate per accelerare l’imbarco'), 1500); }
 if ('serviceWorker' in navigator && /^https?:/.test(location.protocol)) navigator.serviceWorker.register('sw.js').then(r => { addEventListener('visibilitychange', () => { if (!document.hidden) r.update().catch(() => {}); }); setInterval(() => r.update().catch(() => {}), 10 * 60e3); }).catch(() => {});
