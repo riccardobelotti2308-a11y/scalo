@@ -1,4 +1,4 @@
-const C='scalo-mxy3bgze';
+const C='scalo-mxy3ohj4';
 // Aggiornamento leggero: scarica il gioco una sola volta, riusa le icone già salvate, poi ricarica la pagina aperta.
 self.addEventListener('install',e=>{e.waitUntil((async()=>{const c=await caches.open(C);const r=await fetch('index.html',{cache:'no-cache'});if(!r.ok)throw new Error('offline');await c.put('index.html',r.clone());await c.put('./',r);
 for(const f of ['manifest.webmanifest','icon-180.png','icon-192.png','icon-512.png']){try{const o=await caches.match(f);if(o)await c.put(f,o);else{const n=await fetch(f);if(n.ok)await c.put(f,n);}}catch(x){}}

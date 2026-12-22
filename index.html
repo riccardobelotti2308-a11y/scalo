@@ -471,18 +471,53 @@ function fuselageG(pd) {
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(idx); g.computeVertexNormals(); return g;
 }
 function liftG(o) {
-  const K = 12, NS = 6, pos = [], idx = [], sec = [];
+  const K = 12, NS = 6, pos = [], idx = [], sec = [], uvs = [];
   for (let k = 0; k <= K; k++) sec.push((1 - Math.cos(k / K * Math.PI)) / 2);
   const yt = xi => 5 * (.2969 * Math.sqrt(xi) - .126 * xi - .3516 * xi * xi + .2843 * xi ** 3 - .1036 * xi ** 4);
   for (let i = 0; i <= NS; i++) { const e = i / NS, sp = o.span * e, ch = o.cr + (o.ct - o.cr) * e, le = o.sweep * e, tc = o.tcR + (o.tcT - o.tcR) * e, yb = Math.tan(o.dih || 0) * sp;
-    for (let k = K; k >= 0; k--) pos.push(sp, yb + yt(sec[k]) * tc * ch, le + sec[k] * ch);
-    for (let k = 1; k <= K; k++) pos.push(sp, yb - yt(sec[k]) * tc * ch * .62, le + sec[k] * ch); }
+    for (let k = K; k >= 0; k--) { pos.push(sp, yb + yt(sec[k]) * tc * ch, le + sec[k] * ch); uvs.push(e, 1 - sec[k] * .5); }
+    for (let k = 1; k <= K; k++) { pos.push(sp, yb - yt(sec[k]) * tc * ch * .62, le + sec[k] * ch); uvs.push(e, .5 - sec[k] * .5); } }
   const M = 2 * K + 1; for (let i = 0; i < NS; i++) for (let j = 0; j < M - 1; j++) { const a = i * M + j, b = a + M; idx.push(a, b, a + 1, b, b + 1, a + 1); }
-  const base = NS * M, c = pos.length / 3; let cx = 0, cy = 0, cz = 0; for (let j = 0; j < M; j++) { cx += pos[(base + j) * 3]; cy += pos[(base + j) * 3 + 1]; cz += pos[(base + j) * 3 + 2]; } pos.push(cx / M, cy / M, cz / M);
+  const base = NS * M, c = pos.length / 3; let cx = 0, cy = 0, cz = 0; for (let j = 0; j < M; j++) { cx += pos[(base + j) * 3]; cy += pos[(base + j) * 3 + 1]; cz += pos[(base + j) * 3 + 2]; } pos.push(cx / M, cy / M, cz / M); uvs.push(1, .75);
   for (let j = 0; j < M - 1; j++) idx.push(c, base + j + 1, base + j);
-  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx); g.computeVertexNormals(); return g;
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2)); g.setIndex(idx); g.computeVertexNormals(); return g;
 }
 function rrFill(x, X, Y, w, h, rad) { x.beginPath(); if (x.roundRect) x.roundRect(X, Y, w, h, Math.max(0, Math.min(rad, Math.abs(w) / 2, Math.abs(h) / 2))); else x.rect(X, Y, w, h); x.fill(); }
+function surfTex(kind) {
+  const k = 'surf' + kind; if (texC[k]) return texC[k];
+  const W = 1024, H = 512, c = document.createElement('canvas'); c.width = W; c.height = H; const x = c.getContext('2d');
+  const X = e => e * W, Yt = q => q * H / 2, Yb = q => H / 2 + q * H / 2, fin = kind === 'fin';
+  x.fillStyle = fin ? '#ffffff' : '#d2d6dc'; x.fillRect(0, 0, W, H / 2); x.fillStyle = fin ? '#ffffff' : '#c2c7ce'; x.fillRect(0, H / 2, W, H / 2);
+  if (!fin) { const g = x.createLinearGradient(0, 0, 0, Yt(.08)); g.addColorStop(0, '#eef0f2'); g.addColorStop(1, '#d9dde2'); x.fillStyle = g; x.fillRect(0, 0, W, Yt(.08)); x.fillStyle = '#e2e5e9'; x.fillRect(0, H / 2, W, H * .03); }
+  const line = (x0, y0, x1, y1, a = .35, w = 1.6) => { x.strokeStyle = `rgba(36,44,56,${a})`; x.lineWidth = w; x.beginPath(); x.moveTo(x0, y0); x.lineTo(x1, y1); x.stroke(); };
+  const box = (e0, e1, q0, q1, Y, a = .45, fill) => { if (fill) { x.fillStyle = fill; x.fillRect(X(e0), Y(q0), X(e1) - X(e0), Y(q1) - Y(q0)); } x.strokeStyle = `rgba(32,40,52,${a})`; x.lineWidth = 2; x.strokeRect(X(e0), Y(q0), X(e1) - X(e0), Y(q1) - Y(q0)); };
+  if (kind === 'wing') {
+    for (let i = 0; i < 5; i++) { const e0 = .13 + i * .17; line(X(e0), Yt(.12), X(e0 + .165), Yt(.12), .5); line(X(e0), Yt(0), X(e0), Yt(.12), .35); }
+    for (let e = .04; e < .99; e += .042) line(X(e), Yt(.15), X(e), Yt(.6), .09, 1.2);
+    for (const q of [.2, .4]) line(0, Yt(q), W, Yt(q), .1, 1.2);
+    box(.02, .2, .24, .58, Yt, .6, '#b4b9c1');
+    for (let i = 0; i < 5; i++) { const e0 = .08 + i * .125; box(e0, e0 + .12, .6, .72, Yt, .45, '#cbd0d6'); }
+    box(.03, .35, .72, 1, Yt, .6, '#c5cad1'); box(.36, .7, .72, 1, Yt, .6, '#c5cad1'); box(.72, .95, .76, 1, Yt, .6, '#c7ccd3');
+    box(.03, .35, .72, 1, Yb, .45); box(.36, .7, .72, 1, Yb, .45); box(.72, .95, .76, 1, Yb, .45);
+    for (let e = .05; e < .99; e += .08) line(X(e), Yb(.1), X(e), Yb(.68), .07, 1.2);
+    for (let i = 0; i < 9; i++) { x.fillStyle = 'rgba(40,46,56,.25)'; x.beginPath(); x.arc(X(.06 + i * .1), Yt(.3), 3, 0, Math.PI * 2); x.fill(); }
+  } else {
+    box(.04, .97, .68, 1, Yt, .55, fin ? null : '#c7ccd3'); box(.04, .97, .68, 1, Yb, .55, fin ? null : '#c0c5cc');
+    if (fin) { box(.04, .5, .68, 1, Yt, .3); box(.04, .5, .68, 1, Yb, .3); }
+    for (let e = .1; e < .99; e += .11) { line(X(e), Yt(.12), X(e), Yt(.64), .07, 1.2); line(X(e), Yb(.12), X(e), Yb(.64), .07, 1.2); }
+  }
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return texC[k] = t;
+}
+function fanTex() {
+  if (texC.fan) return texC.fan; const S = 256, c = document.createElement('canvas'); c.width = c.height = S; const x = c.getContext('2d');
+  x.fillStyle = '#101317'; x.fillRect(0, 0, S, S); x.translate(S / 2, S / 2);
+  for (let i = 0; i < 24; i++) { x.save(); x.rotate(i / 24 * Math.PI * 2); const g = x.createLinearGradient(0, -10, 0, 10); g.addColorStop(0, '#5b626c'); g.addColorStop(.5, '#b9c0c9'); g.addColorStop(1, '#6a717b'); x.fillStyle = g;
+    x.beginPath(); x.moveTo(S * .1, -3); x.bezierCurveTo(S * .22, -9, S * .36, -12, S * .5, -6); x.lineTo(S * .5, 5); x.bezierCurveTo(S * .36, 2, S * .22, 3, S * .1, 4); x.closePath(); x.fill(); x.restore(); }
+  const hg = x.createRadialGradient(0, 0, 2, 0, 0, S * .12); hg.addColorStop(0, '#3a3f47'); hg.addColorStop(1, '#1a1d22'); x.fillStyle = hg; x.beginPath(); x.arc(0, 0, S * .12, 0, Math.PI * 2); x.fill();
+  x.strokeStyle = 'rgba(200,206,214,.55)'; x.lineWidth = 3; x.beginPath(); x.arc(0, 0, S * .495, 0, Math.PI * 2); x.stroke();
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return texC.fan = t;
+}
+const SURF = {}; const surfMat = (kind, colr) => SURF[kind + colr] || (SURF[kind + colr] = M(colr, { map: surfTex(kind), roughness: kind === 'fin' ? .3 : .34, metalness: kind === 'fin' ? .05 : .38 }));
 const BELLY = { volaria: '#0b2a6f', polaris: '#2b2f36' };
 function liveryTex(al, pd) {
   const k = 'v' + al.id + pd.id; if (texC[k]) return texC[k];
@@ -507,22 +542,31 @@ function liveryTex(al, pd) {
   const ck = []; for (let i = 0; i <= 28; i++) { const f = PI / 2 + .22 + (PI - .44) * i / 28, d = Math.abs(f - PI) / (PI / 2 - .22); ck.push([.026 + .03 * Math.pow(d, 1.7), f, d]); }
   x.fillStyle = '#18212c'; x.beginPath(); ck.forEach(([s, f], i) => i ? x.lineTo(X(s), Y(f)) : x.moveTo(X(s), Y(f))); for (let i = ck.length - 1; i >= 0; i--) { const [s, f, d] = ck[i]; x.lineTo(X(s + .014 + .012 * d), Y(f)); } x.closePath(); x.fill();
   x.strokeStyle = al.body; x.lineWidth = Math.max(1.5, W / 700); ck.forEach(([s, f, d], i) => { if ([0, 5, 10, 14, 18, 23, 28].includes(i)) { x.beginPath(); x.moveTo(X(s) - 1, Y(f)); x.lineTo(X(s + .014 + .012 * d) + 1, Y(f)); x.stroke(); } });
+  x.strokeStyle = 'rgba(28,36,48,.11)'; x.lineWidth = Math.max(1, W / 1400); for (let s = .055; s < .97; s += 1.1 / L) { x.beginPath(); x.moveTo(X(s), 0); x.lineTo(X(s), H); x.stroke(); }
+  for (const f of [PI / 2 - .42, TAU - PI / 2 + .42, PI - .55, PI + .55]) { x.beginPath(); x.moveTo(X(.05), Y(f)); x.lineTo(X(.95), Y(f)); x.stroke(); }
+  x.strokeStyle = 'rgba(30,38,50,.42)'; x.lineWidth = Math.max(1.4, W / 900); const cdw = 1.5 / L, cdh = Math.min(.9, .62 / r);
+  for (const sc0 of al.cargo ? [] : [.235, .66]) { const f0 = PI / 2 - .55; x.beginPath(); if (x.roundRect) x.roundRect(X(sc0), Y(f0 + cdh / 2), X(cdw), Y(f0 - cdh / 2) - Y(f0 + cdh / 2), 4); else x.rect(X(sc0), Y(f0 + cdh / 2), X(cdw), Y(f0 - cdh / 2) - Y(f0 + cdh / 2)); x.stroke(); }
+  if (!al.cargo && pd.kind !== 'prop') for (const s0 of wideOW(pd)) for (const f of [fw, TAU - fw]) { const w2 = dW * .42, h2 = wh * 1.7; x.beginPath(); x.rect(X(s0 - w2), Y(f + h2), X(2 * w2), Y(f - h2) - Y(f + h2)); x.stroke(); }
+  x.beginPath(); x.moveTo(X(.04), 0); x.lineTo(X(.04), H); x.stroke();
   const ax = W / L, ay = H / (TAU * r), txt = al.id === 'sahra' ? 'AL SAHRA' : al.id === 'polaris' ? 'POLARIS' : al.id === 'azzurra' ? 'azzurra' : al.name.toUpperCase();
   const font = al.id === 'sahra' ? '600 100px Georgia,"Times New Roman",serif' : al.id === 'azzurra' ? '700 100px -apple-system,"Helvetica Neue",Arial' : 'italic 900 100px -apple-system,"Helvetica Neue",Arial';
   const th = r * (al.cargo ? .75 : .52), sc = al.cargo ? .42 : .36, ft = PI / 2 + (al.cargo ? .62 : .78);
   for (const side of [1, -1]) { x.save(); x.translate(X(sc), Y(side > 0 ? ft : TAU - ft)); x.scale((side > 0 ? -1 : 1) * ax * th / 100, (side > 0 ? 1 : -1) * ay * th / 100); x.font = font; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillStyle = al.text; if (al.id === 'sahra' && 'letterSpacing' in x) x.letterSpacing = '12px'; x.fillText(txt, 0, 0); x.restore(); }
+  const reg = 'I-' + ({ volaria: 'VLRA', aliva: 'ALVA', azzurra: 'AZRA', sahra: 'SHRA', polaris: 'PLRS' }[al.id] || al.id.slice(0, 4).toUpperCase()), rh = r * .17, rf = PI / 2 - .05;
+  for (const side of [1, -1]) { x.save(); x.translate(X(.735), Y(side > 0 ? rf : TAU - rf)); x.scale((side > 0 ? -1 : 1) * ax * rh / 100, (side > 0 ? 1 : -1) * ay * rh / 100); x.font = '700 100px -apple-system,"Helvetica Neue",Arial'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillStyle = al.id === 'polaris' ? '#ffffff' : 'rgba(34,42,56,.85)'; x.fillText(reg, 0, 0); x.restore(); }
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return texC[k] = t;
 }
+function wideOW(pd) { return pd.kind === 'wide' || pd.kind === 'quad' ? [] : [.405, .44]; }
 const planeMats = {};
 function pmats(al) {
   if (planeMats[al.id]) return planeMats[al.id];
   const eng = M(al.eng, { roughness: .28, metalness: .25 }); const engD = eng.clone(); engD.side = THREE.DoubleSide;
-  return planeMats[al.id] = { body: M(al.body, { roughness: .3, metalness: .1 }), belly: M(BELLY[al.id] || (al.id === 'sahra' ? '#e4dccb' : '#e2e5ea'), { roughness: .35 }), tail: M(al.tail, { roughness: .32, metalness: .05 }), acc: M(al.acc, { roughness: .35 }), eng: engD, wing: M('#d4d9df', { roughness: .32, metalness: .35 }),
+  return planeMats[al.id] = { fin: surfMat('fin', al.tail), stab: surfMat('stab', '#ffffff'), body: M(al.body, { roughness: .3, metalness: .1 }), belly: M(BELLY[al.id] || (al.id === 'sahra' ? '#e4dccb' : '#e2e5ea'), { roughness: .35 }), tail: M(al.tail, { roughness: .32, metalness: .05 }), acc: M(al.acc, { roughness: .35 }), eng: engD, wing: surfMat('wing', '#ffffff'),
     logo: new THREE.MeshStandardMaterial({ map: logoTex(al), transparent: true, roughness: .4, polygonOffset: true, polygonOffsetFactor: -2 }) };
 }
 const PMAT = { fan: M('#2b3038', { roughness: .4, metalness: .6, side: THREE.DoubleSide }), exh: M('#55595f', { roughness: .45, metalness: .6 }), steel: M('#c9ced6', { roughness: .22, metalness: .85 }), tire: M('#1b1d21', { roughness: .85 }), red: new THREE.MeshBasicMaterial({ color: 0xff2a2a }), grn: new THREE.MeshBasicMaterial({ color: 0x29ff6a }), wht: new THREE.MeshBasicMaterial({ color: 0xffffff }) };
 const bodyMats = {};
-function bodyMat(al, pd) { const k = al.id + pd.id; return bodyMats[k] || (bodyMats[k] = M('#ffffff', { map: liveryTex(al, pd), roughness: .28, metalness: .12 })); }
+function bodyMat(al, pd) { const k = al.id + pd.id; return bodyMats[k] || (bodyMats[k] = new THREE.MeshPhysicalMaterial({ color: '#ffffff', map: liveryTex(al, pd), roughness: .34, metalness: .08, clearcoat: .55, clearcoatRoughness: .16 })); }
 function buildLiner(pd, al) {
   const g = new THREE.Group(), G = new THREE.Group(); g.add(G); const P = Parts();
   const m = pmats(al), L = pd.L, r = pd.r, h = L / 2, prop = pd.kind === 'prop', wide = pd.kind === 'wide' || pd.kind === 'quad', F = fusProfile(pd), zOf = s => -h + s * L;
@@ -542,10 +586,11 @@ function buildLiner(pd, al) {
     const nac = new THREE.LatheGeometry([[er * .6, -len * .5], [er * .8, -len * .4], [er * .97, -len * .08], [er, len * .22], [er * .97, len * .42], [er * .9, len * .5], [er * .83, len * .46]].map(q => new THREE.Vector2(q[0], q[1])), 32); nac.rotateX(-Math.PI / 2);
     P.add(tf(nac, [s.x, ey, ez]), m.eng, true);
     P.add(tf(new THREE.TorusGeometry(er * .9, er * .075, 10, 32), [s.x, ey, ez - len * .47]), PMAT.steel, true);
-    P.add(tf(new THREE.CircleGeometry(er * .86, 32), [s.x, ey, ez - len * .36], [0, Math.PI, 0]), PMAT.fan, true);
+    P.add(tf(new THREE.CircleGeometry(er * .86, 40), [s.x, ey, ez - len * .36], [0, Math.PI, 0]), PMAT.fanT || (PMAT.fanT = M('#ffffff', { map: fanTex(), roughness: .32, metalness: .65 })), true);
     P.add(tf(new THREE.ConeGeometry(er * .22, er * .45, 20), [s.x, ey, ez - len * .36 - er * .2], [-Math.PI / 2, 0, 0]), PMAT.steel, true);
     P.add(tf(new THREE.ConeGeometry(er * .52, len * .32, 24), [s.x, ey, ez + len * .64], [Math.PI / 2, 0, 0]), PMAT.exh, true);
-    const top = s.y + .02, bot = ey + er * .55; P.add(tf(rgeo(er * .2, top - bot, len * .78, er * .08), [s.x, (top + bot) / 2, ez + len * .18]), m.wing, true); };
+    const top = s.y + .04, bot = ey + er * .5, pl = len * .86, py = liftG({ span: top - bot, cr: pl, ct: pl * .78, sweep: pl * .1, tcR: .1, tcT: .08 }); py.rotateZ(Math.PI / 2); P.add(tf(py, [s.x, bot, ez - len * .24]), m.stab, true);
+    P.add(tf(new THREE.CylinderGeometry(er * .53, er * .5, len * .04, 32), [s.x, ey, ez + len * .5], [Math.PI / 2, 0, 0]), PMAT.exh, true); };
   if (prop) {
     for (const e of [.33]) { const s = wAt(e), er = r * .36, len = L * .3, ny = s.y - er * .35, nz = s.le + len * .12;
       P.add(tf(lathe([[er * .45, -len * .5], [er * .85, -len * .32], [er, 0], [er * .95, len * .3], [er * .55, len * .5], [.02, len * .52]], 28), [s.x, ny, nz]), m.eng, true);
@@ -555,11 +600,14 @@ function buildLiner(pd, al) {
   else { const er = r * ({ j100: .46, j180: .55, j230: .6, w300: .6 }[pd.id] || .55); engine(.34, er, er * (pd.id === 'j100' ? 3.6 : 3.3)); }
   // tail
   const fh = r * (prop ? 2.9 : pd.kind === 'quad' ? 2.8 : 2.65), fcr = L * (prop ? .2 : .17), fct = fcr * .4, fsw = fh * (prop ? .6 : .9), fy = F.off(.8) + F.rad(.8) * .72, fz = zOf(prop ? .74 : .72);
-  const fin = liftG({ span: fh, cr: fcr, ct: fct, sweep: fsw, tcR: .12, tcT: .1 }); fin.rotateZ(Math.PI / 2); P.add(tf(fin, [0, fy, fz]), m.tail);
+  const fin = liftG({ span: fh, cr: fcr, ct: fct, sweep: fsw, tcR: .12, tcT: .1 }); fin.rotateZ(Math.PI / 2); P.add(tf(fin, [0, fy, fz]), m.fin);
   if (!prop) P.add(tf(liftG({ span: fh * .25, cr: fcr * .9, ct: fcr * .05, sweep: fcr * .85, tcR: .1, tcT: .05 }).rotateZ(Math.PI / 2).scale(1, 1, 1), [0, fy - .05, fz - fcr * .55]), m.tail);
   const hs = liftG({ span: pd.span * (prop ? .14 : .19), cr: L * (prop ? .075 : .115), ct: L * (prop ? .04 : .045), sweep: pd.span * (prop ? .04 : .16), tcR: .1, tcT: .08, dih: prop ? 0 : .1 });
   if (prop) P.add(tf(hs, [0, fy + fh * .97, fz + fsw * .97 - L * .01]), m.tail, true);
-  else P.add(tf(hs, [0, F.off(.86) + r * .05, zOf(.8)]), m.wing, true);
+  else P.add(tf(hs, [0, F.off(.86) + r * .05, zOf(.8)]), m.stab, true);
+  if (!prop) for (const e of pd.kind === 'quad' ? [.22, .52, .8] : [.18, .5, .72]) { const q = wAt(e), fl = q.ch * .62; P.add(tf(lathe([[.01, -fl * .5], [r * .05, -fl * .3], [r * .075, 0], [r * .055, fl * .3], [.01, fl * .55]], 14), [q.x, q.y - r * .07 - .03, q.le + q.ch * .9]), m.stab, true); }
+  for (const [sa, up] of [[.3, 1], [.56, 1], [.24, -1], [.62, -1]]) { const an = liftG({ span: r * .17, cr: r * .22, ct: r * .1, sweep: r * .16, tcR: .12, tcT: .1 }); an.rotateZ(up * Math.PI / 2); P.add(tf(an, [0, F.off(sa) + up * (F.rad(sa) * 1.02 + (up > 0 ? F.hump(sa) * r * .55 : 0)), zOf(sa)]), up > 0 ? m.stab : PMAT.steel); }
+  { const ar = F.rad(.997); P.add(tf(new THREE.CylinderGeometry(ar * .85, ar * .95, .12, 16), [0, F.off(.997), zOf(.997) + .04], [Math.PI / 2, 0, 0]), PMAT.exh); }
   // landing gear
   const rt = .27 + (wide ? .03 : 0), wt = .2 + (wide ? .04 : 0), mainZ = prop ? zOf(.48) : wz + cr * .62, gx = prop ? r * .78 : r * (wide ? 1.1 : 1.05);
   const ground = Math.min(-r * 1.03 - r * (prop ? .55 : .82), engBot - .22), cy = ground + rt;
