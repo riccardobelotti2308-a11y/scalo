@@ -334,8 +334,8 @@ const DEF = () => ({ money: 700, earned: 0, pax: 0, flights: 0, cur: 'mil', aps:
 let S = DEF();
 const readSave = k => { try { const d = JSON.parse(localStorage.getItem(k) || 'null'); return d && d.aps ? d : null; } catch (e) { return null; } };
 { const d = readSave(KEY) || readSave(KEY + '.bak'); if (d) { S = Object.assign(DEF(), d); for (const a of Object.values(S.aps)) { a.b = Object.assign(B0(), a.b); a.b.rw = Math.min(a.b.rw, 2); } S.snd = Object.assign({ music: 1, sfx: 1, radio: 1 }, S.snd); } }
-let bakT = 0;
-const save = () => { S.last = Date.now(); try { const j = JSON.stringify(S); localStorage.setItem(KEY, j); if (S.last - bakT > 60e3) { bakT = S.last; localStorage.setItem(KEY + '.bak', j); } } catch (e) {} };
+let bakT = 0, noSave = false;
+const save = () => { if (noSave) return; S.last = Date.now(); try { if (!S.earned && !S.flights) { const o = readSave(KEY); if (o && (o.earned > 0 || o.flights > 0)) return; } const j = JSON.stringify(S); localStorage.setItem(KEY, j); if (S.last - bakT > 60e3) { bakT = S.last; localStorage.setItem(KEY + '.bak', j); } } catch (e) {} };
 const AP = () => AIRPORTS.find(a => a.id === S.cur);
 const apS = () => S.aps[S.cur];
 const alD = id => AIRLINES.find(a => a.id === id);
@@ -1482,8 +1482,8 @@ document.addEventListener('click', e => {
     case 'tod': S.tod = id; save(); render(); break;
     case 'savenow': save(); toast('Partita salvata', 'Tutto al sicuro su questo dispositivo'); render(); break;
     case 'export': { save(); const code = 'SCALO1.' + btoa(unescape(encodeURIComponent(JSON.stringify(S)))); const ta = $('#saveCode'); ta.value = code; ta.select(); try { navigator.clipboard.writeText(code).then(() => toast('Codice copiato', 'Incollalo nell’altro dispositivo'), () => toast('Codice pronto', 'Selezionalo e copialo')); } catch (e) { toast('Codice pronto', 'Selezionalo e copialo'); } break; }
-    case 'import': { const v = ($('#saveCode').value || '').trim().replace(/^SCALO1\./, ''); let d = null; try { d = JSON.parse(decodeURIComponent(escape(atob(v)))); } catch (e) {} if (!d || !d.aps) { toast('Codice non valido', 'Controlla di averlo copiato tutto'); break; } if (!confirm('Caricare questa partita? Quella attuale verrà sostituita.')) break; d.last = Date.now(); localStorage.setItem(KEY, JSON.stringify(d)); localStorage.setItem(KEY + '.bak', JSON.stringify(d)); location.reload(); break; }
-    case 'reset': if (confirm('Vuoi davvero ricominciare da capo?')) { localStorage.removeItem(KEY); localStorage.removeItem(KEY + '.bak'); S = DEF(); save(); location.reload(); } break;
+    case 'import': { const v = ($('#saveCode').value || '').trim().replace(/^SCALO1\./, ''); let d = null; try { d = JSON.parse(decodeURIComponent(escape(atob(v)))); } catch (e) {} if (!d || !d.aps) { toast('Codice non valido', 'Controlla di averlo copiato tutto'); break; } if (!confirm('Caricare questa partita? Quella attuale verrà sostituita.')) break; d.last = Date.now(); noSave = true; localStorage.setItem(KEY, JSON.stringify(d)); localStorage.setItem(KEY + '.bak', JSON.stringify(d)); location.reload(); break; }
+    case 'reset': if (confirm('Vuoi davvero ricominciare da capo?')) { noSave = true; localStorage.removeItem(KEY); localStorage.removeItem(KEY + '.bak'); location.reload(); } break;
     case 'sell': { const { pl, apId } = findPlane(id); if (!pl || !confirm('Vendere questo aereo?')) break; const pd = plD(pl.t); S.money += pd.price * .5; S.aps[apId].planes = S.aps[apId].planes.filter(p => p !== pl); save(); if (apId === S.cur) rebuildLive(); closeSheet(); toast('Aereo venduto', `+${eur(pd.price * .5)}`); break; }
     case 'look': { const { pl } = findPlane(id); closeSheet(); cam.tx = GX(pl.gate) + 4; cam.tz = 2; cam.dist = 34; break; }
     case 'zin': cam.dist = clamp(cam.dist * .8, 22, 520); break;
@@ -1538,6 +1538,7 @@ awayGain((Date.now() - (S.last || Date.now())) / 1000);
 save();
 addEventListener('visibilitychange', () => { if (document.hidden) save(); else { prev = performance.now(); awayGain((Date.now() - (S.last || Date.now())) / 1000); } });
 addEventListener('pagehide', save); addEventListener('beforeunload', save); addEventListener('freeze', save);
+addEventListener('storage', e => { if (e.key === KEY && e.newValue && !noSave) { noSave = true; location.reload(); } });
 requestAnimationFrame(t => { prev = t; loop(t); setTimeout(() => { const l = $('#loading'); l.style.opacity = 0; setTimeout(() => l.remove(), 500); }, 300); });
 if (!S.tut) { S.tut = 1; setTimeout(() => toast('Benvenuto a Milano!', 'Tocca un aereo al gate per accelerare l’imbarco'), 1500); }
 if ('serviceWorker' in navigator && /^https?:/.test(location.protocol)) navigator.serviceWorker.register('sw.js').then(r => { addEventListener('visibilitychange', () => { if (!document.hidden) r.update().catch(() => {}); }); setInterval(() => r.update().catch(() => {}), 10 * 60e3); }).catch(() => {});
